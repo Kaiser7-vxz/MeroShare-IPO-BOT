@@ -1,0 +1,20 @@
+[
+  {
+    "name": "Example User 1",
+    "dp": "GLOBAL IME CAPITAL LIMITED",
+    "username": "123456",
+    "password": "your_password_here",
+    "crn": "12345678",
+    "pin": "1234",
+    "kitta": 10
+  },
+  {
+    "name": "Example User 2",
+    "dp": "NABIL INVESTMENT BANKING LIMITED",
+    "username": "654321",
+    "password": "your_password_here",
+    "crn": "87654321",
+    "pin": "4321",
+    "kitta": 10
+  }
+]

@@ -1,0 +1,38 @@
+# Virtual Environments
+ipo-bot/
+venv/
+.venv/
+env/
+
+# Sensitive Account Data
+accounts.json
+Bot/accounts.json
+Bot/config/accounts.json
+
+# Logs & Generated Artifacts
+logs/
+Bot/logs/
+Bot/screenshots/
+Bot/traces/
+*.png
+*.html
+*.har
+*.zip
+
+# Python Cache & Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Environment Variables
+.env
+.env.*
+
+# IDE & Editor Files
+.vscode/
+.idea/
+
+# OS Files
+.DS_Store
+Thumbs.db
