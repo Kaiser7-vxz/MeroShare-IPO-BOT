@@ -132,7 +132,7 @@ python script.py --headed --workers 2 --ipo "<ipo name>"
 
  Runtime logs and screenshots are stored in `Bot/logs/`.
 
- - `app.log` — Application and debugging logs.
+ - `app.log` - Application and debugging logs.
 - `<AccountName>_<Step>_<Timestamp>.png` - Screenshots captured during important steps and failures.
 
  Sensitive values such as passwords, PINs, and CRNs are masked in application logs.
