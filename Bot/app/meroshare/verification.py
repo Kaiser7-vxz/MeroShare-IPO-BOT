@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from typing import Optional
 from playwright.async_api import Page
 from Bot.app.models import Account, ExecutionState
 from Bot.app.meroshare.state_machine import StateTracker
@@ -13,7 +14,7 @@ logger = logging.getLogger("meroshare_bot")
 async def execute_full_submission_pipeline(
     page: Page,
     account: Account,
-    target_ipo_name: str,
+    target_ipo_name: Optional[str],
     tracker: StateTracker,
 ) -> bool:
     """
@@ -68,18 +69,27 @@ async def execute_full_submission_pipeline(
         tracker.transition_to(ExecutionState.APPLICATION_DETAILS_DETECTED)
 
         # Verify IPO Identity in confirmation body text
-        identity_ok = match_ipo_name(target_ipo_name, body_text)
-        if not identity_ok and "beni" in body_text.lower():
-            identity_ok = True  # Fallback check for ticker/company
+        effective_ipo_name = (target_ipo_name or "").strip() or (tracker.selected_ipo_name or "").strip()
+        if not effective_ipo_name:
+            logger.error("[%s] [IPO] No IPO identity available for verification", account.name)
+            tracker.transition_to(ExecutionState.UNEXPECTED_PAGE, "Missing IPO identity")
+            await capture_screenshot(page, account.name, "missing_ipo_identity")
+            return False
 
-        logger.info("[%s] [IPO] IPO identity verified: %s", account.name, "TRUE" if identity_ok else "FALSE")
+        identity_ok = match_ipo_name(effective_ipo_name, body_text)
+        logger.info(
+            "[%s] [IPO] IPO identity verification for '%s': %s",
+            account.name,
+            effective_ipo_name,
+            "SUCCEEDED" if identity_ok else "FAILED",
+        )
         if not identity_ok:
-            logger.error("[%s] Expected IPO identity '%s' not verified on confirmation view", account.name, target_ipo_name)
-            tracker.transition_to(ExecutionState.UNEXPECTED_PAGE, f"Mismatched IPO identity: {target_ipo_name}")
+            logger.error("[%s] Expected IPO identity '%s' not verified on confirmation view", account.name, effective_ipo_name)
+            tracker.transition_to(ExecutionState.UNEXPECTED_PAGE, f"Mismatched IPO identity: {effective_ipo_name}")
             await capture_screenshot(page, account.name, "unexpected_ipo_identity")
             return False
 
-        tracker.transition_to(ExecutionState.IPO_IDENTITY_VERIFIED, f"Target: {target_ipo_name}")
+        tracker.transition_to(ExecutionState.IPO_IDENTITY_VERIFIED, f"Target: {effective_ipo_name}")
 
         # STEP 3: LOCATE TRANSACTION PIN FIELD
         pin_input = await page.query_selector(selectors.TRANSACTION_PIN_INPUT)

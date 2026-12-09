@@ -5,7 +5,7 @@ from playwright.async_api import Page
 from Bot.app.models import Account, ExecutionState
 from Bot.app.meroshare.state_machine import StateTracker
 from Bot.app.utils import selectors
-from Bot.app.utils.helpers import match_ipo_name
+from Bot.app.utils.helpers import match_ipo_name, extract_ipo_identity
 from Bot.app.utils.screenshots import capture_screenshot
 
 logger = logging.getLogger("meroshare_bot")
@@ -39,59 +39,111 @@ async def navigate_and_open_ipo_form(
 
         tracker.transition_to(ExecutionState.ASBA_LOADED, f"URL: {page.url}")
 
+        is_auto_mode = not (target_ipo_name and target_ipo_name.strip())
+        if is_auto_mode:
+            logger.info("[%s] Automatic selection mode activated (no --ipo specified)", account.name)
+        else:
+            logger.info("[%s] Manual selection mode activated for IPO: '%s'", account.name, target_ipo_name)
+
         items = await page.query_selector_all(selectors.ASBA_ITEMS_CONTAINER)
-        logger.info("[%s] Found %d active issues in ASBA list", account.name, len(items))
+        logger.info("[%s] Number of IPO listings detected: %d", account.name, len(items))
 
         target_btn = None
-        matched_title = ""
+        selected_ipo_name = ""
         already_applied = False
-        ineligible = False
+        saw_ineligible = False
 
-        for item in items:
+        for idx, item in enumerate(items, start=1):
             text_content = await item.inner_text()
             clean_text = " ".join(text_content.split())
-
-            if not match_ipo_name(target_ipo_name, clean_text):
+            if not clean_text:
                 continue
-
-            matched_title = clean_text[:100]
 
             btn = await item.query_selector(selectors.APPLY_BUTTON)
             if not btn:
                 btn = await item.query_selector("button")
 
-            if btn:
-                btn_text = (await btn.inner_text()).strip()
-                logger.info("[%s] Found matched issue: '%s' | Button text: '%s'", account.name, matched_title[:50], btn_text)
+            btn_text = (await btn.inner_text()).strip() if btn else ""
+            ipo_label = extract_ipo_identity(text_content, btn_text) or clean_text[:100]
+            logger.info(
+                "[%s] Available IPO #%d: '%s' | Button: '%s'",
+                account.name,
+                idx,
+                ipo_label,
+                btn_text or "<none>",
+            )
 
-                if "apply" in btn_text.lower():
+            if not is_auto_mode and not match_ipo_name(target_ipo_name, clean_text):
+                continue
+
+            if btn:
+                is_apply = "apply" in btn_text.lower()
+                is_disabled = await btn.is_disabled()
+                if is_apply and not is_disabled:
+                    logger.info(
+                        "[%s] IPO #%d '%s' is eligible (enabled '%s' button)",
+                        account.name,
+                        idx,
+                        ipo_label,
+                        btn_text,
+                    )
                     target_btn = btn
+                    selected_ipo_name = ipo_label
                     break
-                else:
+
+                reason = (
+                    f"button '{btn_text}' is disabled"
+                    if is_apply and is_disabled
+                    else f"button text '{btn_text}' indicates already applied or unavailable"
+                )
+                logger.info("[%s] IPO #%d '%s' is ineligible/skipped: %s", account.name, idx, ipo_label, reason)
+                if not is_apply:
                     already_applied = True
-                    target_btn = btn
+                else:
+                    saw_ineligible = True
+                if not is_auto_mode:
+                    selected_ipo_name = ipo_label
                     break
             else:
-                logger.info("[%s] Issue matched '%s' but Apply button is unavailable (Already applied or Ineligible)", account.name, matched_title[:50])
+                logger.info(
+                    "[%s] IPO #%d '%s' is ineligible/skipped: no Apply button available",
+                    account.name,
+                    idx,
+                    ipo_label,
+                )
                 already_applied = True
-                break
-
-        if already_applied:
-            msg = f"IPO '{target_ipo_name or matched_title[:30]}' has already been applied or is unavailable for this account"
-            logger.info("[%s] %s", account.name, msg)
-            tracker.transition_to(ExecutionState.ALREADY_APPLIED, msg)
-            await capture_screenshot(page, account.name, "already_applied")
-            return False
+                if not is_auto_mode:
+                    selected_ipo_name = ipo_label
+                    break
 
         if not target_btn:
-            msg = f"No open IPO matching '{target_ipo_name}' available to apply" if target_ipo_name else "No active open IPOs available"
+            if already_applied:
+                msg = (
+                    f"IPO '{target_ipo_name or selected_ipo_name[:30]}' has already been applied or is unavailable for this account"
+                    if not is_auto_mode
+                    else "No eligible open IPOs available (all detected listings are already applied or unavailable)"
+                )
+                logger.info("[%s] %s", account.name, msg)
+                tracker.transition_to(ExecutionState.ALREADY_APPLIED, msg)
+                await capture_screenshot(page, account.name, "already_applied")
+                return False
+
+            if saw_ineligible:
+                msg = "No eligible open IPOs available (Apply buttons disabled)"
+                logger.info("[%s] %s", account.name, msg)
+                tracker.transition_to(ExecutionState.INELIGIBLE_OR_CLOSED, msg)
+                await capture_screenshot(page, account.name, "ineligible_or_closed")
+                return False
+
+            msg = f"No open IPO matching '{target_ipo_name}' available to apply" if not is_auto_mode else "No active open IPOs available"
             logger.error("[%s] %s", account.name, msg)
             tracker.transition_to(ExecutionState.IPO_NOT_FOUND, msg)
             await capture_screenshot(page, account.name, "ipo_not_found")
             return False
 
-        logger.info("[%s] Matched unapplied target IPO: %s", account.name, matched_title)
-        tracker.transition_to(ExecutionState.IPO_FOUND, matched_title[:50])
+        tracker.selected_ipo_name = selected_ipo_name
+        logger.info("[%s] Selected IPO: '%s'", account.name, selected_ipo_name)
+        tracker.transition_to(ExecutionState.IPO_FOUND, selected_ipo_name[:50])
 
         # Click Apply
         logger.info("[%s] Opening IPO application form...", account.name)

@@ -1,5 +1,10 @@
 import unittest
-from Bot.app.utils.helpers import parse_currency_to_float, calculate_expected_amount, match_ipo_name
+from Bot.app.utils.helpers import (
+    parse_currency_to_float,
+    calculate_expected_amount,
+    match_ipo_name,
+    extract_ipo_identity,
+)
 
 
 class TestHelpers(unittest.TestCase):
@@ -21,6 +26,24 @@ class TestHelpers(unittest.TestCase):
         self.assertTrue(match_ipo_name("beni", full))
         self.assertTrue(match_ipo_name("BENI", full))
         self.assertFalse(match_ipo_name("Nabil Bank", full))
+
+    def test_extract_ipo_identity(self):
+        self.assertEqual(
+            extract_ipo_identity("Himalayan Hydro Limited\nOrdinary Shares\nApply", "Apply"),
+            "Himalayan Hydro Limited",
+        )
+        self.assertEqual(
+            extract_ipo_identity("Solukhumbu Hydropower Limited - For General Public Apply", "Apply"),
+            "Solukhumbu Hydropower Limited",
+        )
+        self.assertEqual(
+            extract_ipo_identity(
+                "Him Parbat Hydropower Limited - For General Public (HPHL)\nIPO\nOrdinary Shares\nApply",
+                "Apply",
+            ),
+            "Him Parbat Hydropower Limited",
+        )
+        self.assertEqual(extract_ipo_identity("Apply", "Apply"), "")
 
 
 if __name__ == "__main__":

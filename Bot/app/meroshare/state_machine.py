@@ -1,5 +1,5 @@
 import logging
-from typing import List
+from typing import List, Optional
 from Bot.app.models import ExecutionState, Account
 
 logger = logging.getLogger("meroshare_bot")
@@ -12,6 +12,7 @@ class StateTracker:
         self.account = account
         self.current_state = ExecutionState.LOGIN_STARTED
         self.history: List[ExecutionState] = []
+        self.selected_ipo_name: Optional[str] = None
         self.transition_to(ExecutionState.LOGIN_STARTED)
 
     def transition_to(self, state: ExecutionState, details: str = "") -> None:

@@ -68,8 +68,14 @@ async def process_account_task(
                 return tracker
 
             # 4. Full Submission Pipeline: Proceed -> Transaction PIN -> Final Apply -> Confirmation
+            resolved_ipo_name = config.ipo_name or tracker.selected_ipo_name
+            logger.info(
+                "[%s] Passing selected IPO identity '%s' to verification stage",
+                account.name,
+                resolved_ipo_name,
+            )
             submission_ok = await execute_full_submission_pipeline(
-                page, account, config.ipo_name or "Target IPO", tracker
+                page, account, resolved_ipo_name, tracker
             )
             if not submission_ok:
                 logger.error("[%s] Automation halted at Transaction PIN / Final Submission stage", account.name)
